@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -421,10 +422,23 @@ func blockHandler(blockFuncs []BlockFunc) execMiddleware {
 			if len(args) == 0 {
 				return next(ctx, args)
 			}
-			for _, blockFunc := range blockFuncs {
-				if blockFunc(args) {
-					// Name what the static check would have named.
-					return fmt.Errorf("blocked: %s", blockSentence(blockedName(args, blockFunc)))
+			candidates := [][]string{args}
+			if len(blockFuncs) > 0 {
+				hc := interp.HandlerCtx(ctx)
+				if resolved, err := interp.LookPathDir(hc.Dir, hc.Env, args[0]); err == nil {
+					if target, err := filepath.EvalSymlinks(resolved); err == nil && NormalizeCommandName(target) != NormalizeCommandName(args[0]) {
+						candidate := slices.Clone(args)
+						candidate[0] = target
+						candidates = append(candidates, candidate)
+					}
+				}
+			}
+			for _, candidate := range candidates {
+				for _, blockFunc := range blockFuncs {
+					if blockFunc(candidate) {
+						// Name what the static check would have named.
+						return fmt.Errorf("blocked: %s", blockSentence(blockedName(args, blockFunc)))
+					}
 				}
 			}
 			return next(ctx, args)
