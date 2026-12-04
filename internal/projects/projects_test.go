@@ -46,6 +46,13 @@ func TestRegisterAndList(t *testing.T) {
 		t.Errorf("Expected data_dir /home/user/project1/.crush, got %s", projects[0].DataDir)
 	}
 
+	// Make the ordering precondition explicit: successive Windows clock reads
+	// may have identical timestamps. Do not rely on registration taking a tick.
+	projects[0].LastAccessed = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if err := Save(&ProjectList{Projects: projects}); err != nil {
+		t.Fatalf("Save ordering fixture failed: %v", err)
+	}
+
 	// Register another project
 	err = Register("/home/user/project2", "/home/user/project2/.crush")
 	if err != nil {

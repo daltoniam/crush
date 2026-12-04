@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"charm.land/fantasy"
+	"github.com/charmbracelet/crush/internal/commandpolicy"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/permission"
@@ -270,12 +271,51 @@ func blockFuncs(blocked []string) []shell.BlockFunc {
 // NewBashTool returns the bash tool. Every shell it starts is tagged with
 // the scope jobs gives it, so the job tools can find it and the owner can
 // stop it with [shell.BackgroundShellManager.KillOwned].
-func NewBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, coreutils shell.CoreutilsMode, perms *config.Permissions, jobs BackgroundJobs, progress pubsub.Publisher[ToolProgress]) fantasy.AgentTool {
+func NewBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, coreutils shell.CoreutilsMode, perms *config.Permissions, jobs BackgroundJobs, progress pubsub.Publisher[ToolProgress], policies ...commandpolicy.Policy) fantasy.AgentTool {
 	blocked := resolveBlockedCommands(perms)
+	var capPolicy commandpolicy.Policy
+	if len(policies) > 0 {
+		capPolicy = policies[0]
+	}
+	var capBlockers []shell.BlockFunc
+	if capPolicy.Enabled() {
+		capDenied := capPolicy.DeniedCommands()
+		// Operator exceptions lift built-in defaults, not additional project
+		// restrictions. Workspace allows cannot lift the cap in the reverse direction.
+		blocked = slices.DeleteFunc(blocked, func(name string) bool {
+			if slices.Contains(capDenied, name) {
+				return false
+			}
+			if !slices.Contains(defaultBlockedCommands, name) {
+				return false
+			}
+			if perms != nil {
+				for _, extra := range perms.BlockedCommands {
+					if shell.NormalizeCommandName(extra) == name {
+						return false
+					}
+				}
+			}
+			return true
+		})
+		// Newly synced default restrictions remain part of the cap; the original
+		// policy file validates exact reviewed names, not mutable workspace names.
+		capDenied = append(capDenied, "env", "eval", "nohup", "xargs")
+		capBlockers = blockFuncs(capDenied)
+		for _, name := range capDenied {
+			if !slices.Contains(blocked, name) {
+				blocked = append(blocked, name)
+			}
+		}
+	}
 	userSafe := userSafeCommands(perms)
+	description := bashDescription(attribution, modelID, blocked, jobs.Reports())
+	if capPolicy.Enabled() {
+		description = "Operator startup command cap is active. Permission approval, sysadmin mode, hooks and workspace config cannot waive its command or argument restrictions.\n\n" + description
+	}
 	return fantasy.NewAgentTool(
 		BashToolName,
-		string(bashDescription(attribution, modelID, blocked, jobs.Reports())),
+		description,
 		func(ctx context.Context, params BashParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			if params.Command == "" {
 				return fantasy.NewTextErrorResponse("missing command"), nil
@@ -345,6 +385,9 @@ func NewBashTool(permissions permission.Service, workingDir, spillDir string, at
 			if mode != permission.PermissionModeSysadmin {
 				blocksToUse = shell.Approve(blockFuncs(blocked), check)
 			}
+			// Operator blockers are appended AFTER prompt approval and sysadmin
+			// handling: neither can waive this immutable startup cap.
+			blocksToUse = append(blocksToUse, capBlockers...)
 			scope, err := jobs.Scope(ctx)
 			if err != nil {
 				return fantasy.NewTextErrorResponse(err.Error()), nil

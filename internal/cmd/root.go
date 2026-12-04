@@ -29,6 +29,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/client"
+	"github.com/charmbracelet/crush/internal/commandpolicy"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/event"
@@ -73,6 +74,7 @@ var resumeToken string
 const spawnedServerEnv = "CRUSH_SPAWNED_SERVER"
 
 func init() {
+	rootCmd.PersistentFlags().String("command-policy", "", "Root-owned startup command policy file (local mode only)")
 	rootCmd.PersistentFlags().StringP("cwd", "c", "", "Current working directory")
 	rootCmd.PersistentFlags().StringP("data-dir", "D", "", "Custom crush data directory")
 	rootCmd.PersistentFlags().BoolP("debug", "d", false, "Debug")
@@ -117,6 +119,9 @@ var rootCmd = &cobra.Command{
 	Short: "A terminal-first AI assistant for software development",
 	Long:  "A glamorous, terminal-first AI assistant for software development and adjacent tasks",
 	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		if err := loadCommandPolicy(cmd, nil); err != nil {
+			return err
+		}
 		if clean, _ := cmd.Flags().GetBool("clean"); clean {
 			if err := startClean(); err != nil {
 				return err
@@ -404,6 +409,9 @@ func clientServerEnabled(opts *config.ExperimentalOptions) bool {
 // environment or --host chose the mode, is the config read a second,
 // lighter way.
 func clientServerMode(cmd *cobra.Command) (bool, *config.ConfigStore, error) {
+	if commandpolicy.FromContext(cmd.Context()).Enabled() {
+		return false, nil, nil
+	}
 	if cmd.Flags().Changed("host") || os.Getenv("CRUSH_CLIENT_SERVER") != "" {
 		if !useClientServer(cmd) {
 			return false, nil, nil

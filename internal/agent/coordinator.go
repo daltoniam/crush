@@ -27,6 +27,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/prompt"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
+	"github.com/charmbracelet/crush/internal/commandpolicy"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/db"
@@ -164,22 +165,23 @@ type Coordinator interface {
 }
 
 type coordinator struct {
-	cfg          *config.ConfigStore
-	sessions     session.Service
-	messages     message.Service
-	permissions  permission.Service
-	questions    question.Service
-	history      history.Service
-	filetracker  filetracker.Service
-	lspManager   *lsp.Manager
-	notify       pubsub.Publisher[notify.Notification]
-	runComplete  pubsub.Publisher[notify.RunComplete]
-	toolProgress pubsub.Publisher[tools.ToolProgress]
-	interactive  bool
-	shellOwner   any
-	roots        *session.Roots
-	dbConn       *sql.DB
-	dbQueries    *db.Queries
+	commandPolicy commandpolicy.Policy
+	cfg           *config.ConfigStore
+	sessions      session.Service
+	messages      message.Service
+	permissions   permission.Service
+	questions     question.Service
+	history       history.Service
+	filetracker   filetracker.Service
+	lspManager    *lsp.Manager
+	notify        pubsub.Publisher[notify.Notification]
+	runComplete   pubsub.Publisher[notify.RunComplete]
+	toolProgress  pubsub.Publisher[tools.ToolProgress]
+	interactive   bool
+	shellOwner    any
+	roots         *session.Roots
+	dbConn        *sql.DB
+	dbQueries     *db.Queries
 
 	// agentMu guards mainAgent and mainAgentName: SetMainAgent runs on
 	// HTTP handler goroutines while runs, cancels, and probes read the
@@ -315,6 +317,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 	skillTracker := skills.NewTracker(skillsMgr.ActiveSkills())
 
 	c := &coordinator{
+		commandPolicy:   commandpolicy.FromContext(ctx),
 		cfg:             opts.Config,
 		sessions:        opts.Sessions,
 		messages:        opts.Messages,
@@ -1325,7 +1328,7 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 	}
 	allTools = append(
 		allTools,
-		tools.NewBashTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.cfg.Config().Options.Attribution, modelID, c.cfg.Config().Options.GetMaxBackgroundJobs(), c.cfg.Config().Options.GetCoreutils(), c.cfg.Config().Permissions, jobs, c.toolProgress),
+		tools.NewBashTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.cfg.Config().Options.Attribution, modelID, c.cfg.Config().Options.GetMaxBackgroundJobs(), c.cfg.Config().Options.GetCoreutils(), c.cfg.Config().Permissions, jobs, c.toolProgress, c.commandPolicy),
 		tools.NewCrushInfoTool(c.cfg, c.lspManager, c.skillsMgr.AllSkills(), c.skillsMgr.ActiveSkills(), c.skillTracker),
 		tools.NewCrushLogsTool(logFile),
 		tools.NewJobOutputTool(c.cfg.Config().Options.DataDirectory, jobs, c.toolProgress),
