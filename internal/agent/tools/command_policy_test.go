@@ -83,7 +83,7 @@ func TestCommandPolicyExecution(t *testing.T) {
 		require.True(t, ok)
 		require.Eventually(t, func() bool { _, _, done, _ := job.GetOutput(); return done }, 5*time.Second, 20*time.Millisecond)
 		out, stderr, _, execErr := job.GetOutput()
-		if len(selected.DeniedCommands()) == len((mustPolicy(t, `{"allowed_commands":[]}`)).DeniedCommands()) {
+		if len(selected.DeniedCommands()) == len(mustPolicy(t, `{"allowed_commands":[]}`).DeniedCommands()) {
 			require.Contains(t, formatOutput(out, stderr, execErr, ""), "blocked:")
 		} else {
 			require.Contains(t, out, "policy-http-ok")

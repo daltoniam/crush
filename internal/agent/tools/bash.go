@@ -300,9 +300,7 @@ func NewBashTool(permissions permission.Service, workingDir, spillDir string, at
 		})
 		// Newly synced default restrictions remain part of the cap; the original
 		// policy file validates exact reviewed names, not mutable workspace names.
-		for _, name := range []string{"env", "eval", "nohup", "xargs"} {
-			capDenied = append(capDenied, name)
-		}
+		capDenied = append(capDenied, "env", "eval", "nohup", "xargs")
 		capBlockers = blockFuncs(capDenied)
 		for _, name := range capDenied {
 			if !slices.Contains(blocked, name) {
