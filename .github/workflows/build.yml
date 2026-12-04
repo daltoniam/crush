@@ -30,7 +30,7 @@ jobs:
       - run: go build -race ./...
       - run: go test -race -failfast ./...
       - name: Cross-build for Apple Silicon
-        if: matrix.os == 'macos-15-intel'
+        if: ${{ !cancelled() && matrix.os == 'macos-15-intel' }}
         env:
           GOOS: darwin
           GOARCH: arm64
