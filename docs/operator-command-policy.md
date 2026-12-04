@@ -86,3 +86,19 @@ strict parsing, default snapshots, unsafe paths and startup rejection. For a
 Linux container with a fresh root-owned `/policy-tests` directory, set
 `CRUSH_POLICY_TEST_OPERATOR_DIR=/policy-tests` to exercise successful startup,
 projected symlinks, malformed files and frozen snapshots after file replacement.
+
+## Synced v0.105 integration
+
+This stacked integration preserves normal upstream configuration/mode behavior
+when no operator flag is present. An explicitly loaded file, including an empty
+array, activates the startup cap. Its remaining command and argument blockers
+are appended after ordinary prompt waivers and sysadmin handling; workspace
+`allowed_commands`, hook approvals and session modes cannot remove them.
+Operator exceptions remove built-in defaults only; project-added restrictions
+remain. The snapshot forces local execution if mutable experimental config asks
+for client/server; explicit host/daemon/environment selection is rejected.
+
+Merge order is core sync #13, compatible modules #48, then reviewed adaptation
+of this stacked policy; do not deploy original #11 and sync independently as if
+they proved combined semantics. Require combined startup-cap tests and the
+read-only launcher mount/image attestation before enabling the security flow.

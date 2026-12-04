@@ -280,6 +280,24 @@ func NewBashTool(permissions permission.Service, workingDir, spillDir string, at
 	var capBlockers []shell.BlockFunc
 	if capPolicy.Enabled() {
 		capDenied := capPolicy.DeniedCommands()
+		// Operator exceptions lift built-in defaults, not additional project
+		// restrictions. Workspace allows cannot lift the cap in the reverse direction.
+		blocked = slices.DeleteFunc(blocked, func(name string) bool {
+			if slices.Contains(capDenied, name) {
+				return false
+			}
+			if !slices.Contains(defaultBlockedCommands, name) {
+				return false
+			}
+			if perms != nil {
+				for _, extra := range perms.BlockedCommands {
+					if shell.NormalizeCommandName(extra) == name {
+						return false
+					}
+				}
+			}
+			return true
+		})
 		// Newly synced default restrictions remain part of the cap; the original
 		// policy file validates exact reviewed names, not mutable workspace names.
 		for _, name := range []string{"env", "eval", "nohup", "xargs"} {
