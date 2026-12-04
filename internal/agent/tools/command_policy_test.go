@@ -45,7 +45,11 @@ func TestCommandPolicyExecution(t *testing.T) {
 				selected = policy
 			}
 			perms := &recordingPermissionService{allow: true, mode: mode}
-			tool := NewBashTool(perms, dir, dir, &config.Attribution{}, "test", config.DefaultMaxBackgroundJobs, shell.CoreutilsSystem, &config.Permissions{AllowedCommands: []string{"curl", "wget", "nc", "sudo", "env", "eval", "nohup", "xargs"}}, BackgroundJobs{}, nil, selected)
+			workspace := &config.Permissions{AllowedCommands: []string{"curl", "wget", "nc", "sudo", "env", "eval", "nohup", "xargs"}}
+			if mode == permission.PermissionModeYolo {
+				workspace = nil
+			}
+			tool := NewBashTool(perms, dir, dir, &config.Attribution{}, "test", config.DefaultMaxBackgroundJobs, shell.CoreutilsSystem, workspace, BackgroundJobs{}, nil, selected)
 			for _, bg := range []bool{false, true} {
 				for _, command := range []string{"curl -q -s --noproxy '*' " + server.URL, curl + " -q -s --noproxy '*' " + server.URL, "echo $(curl -q -s --noproxy '*' " + server.URL + ")", "./nested", "./alternate -q -s --noproxy '*' " + server.URL} {
 					before := requests.Load()
