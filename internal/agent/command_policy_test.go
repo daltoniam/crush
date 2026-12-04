@@ -89,3 +89,34 @@ func emptyStartupPolicy(t *testing.T) commandpolicy.Policy {
 	require.NoError(t, err)
 	return p
 }
+
+func TestOperatorCapSurvivesRealProjectReload(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CRUSH_GLOBAL_CONFIG", filepath.Join(dir, "global-config"))
+	t.Setenv("CRUSH_GLOBAL_DATA", filepath.Join(dir, "global-data"))
+	path := filepath.Join(dir, "crush.json")
+	write := func(allow []string) {
+		data, err := json.Marshal(map[string]any{"permissions": map[string]any{"allowed_commands": allow}, "options": map[string]any{"disable_default_providers": false, "disable_provider_auto_update": true, "disable_metrics": true, "auto_lsp": false}})
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+	}
+	write(nil)
+	store, err := config.Load(t.Context(), dir, filepath.Join(dir, "data"), false)
+	require.NoError(t, err)
+	perms := permission.NewPermissionService(dir, []string{"bash"}, nil)
+	perms.SetPermissionMode(permission.PermissionModeSysadmin)
+	c := &coordinator{cfg: store, permissions: perms, commandPolicy: emptyStartupPolicy(t), pluginApp: &plugin.App{}}
+	for _, allows := range [][]string{nil, {"curl", "wget", "nc", "sudo"}} {
+		write(allows)
+		require.NoError(t, store.ReloadFromDisk(t.Context()))
+		for _, sub := range []bool{false, true} {
+			rebuilt, err := c.buildTools(t.Context(), config.Agent{AllowedTools: []string{"bash"}}, sub)
+			require.NoError(t, err)
+			require.Len(t, rebuilt, 1)
+			input, _ := json.Marshal(tools.BashParams{Command: "curl --version"})
+			response, err := rebuilt[0].Run(context.WithValue(t.Context(), tools.SessionIDContextKey, "reload-cap"), fantasy.ToolCall{ID: "reload", Name: "bash", Input: string(input)})
+			require.NoError(t, err)
+			require.Contains(t, response.Content, "blocked:")
+		}
+	}
+}
