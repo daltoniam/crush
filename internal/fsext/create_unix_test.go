@@ -100,9 +100,27 @@ func swapForLink(t *testing.T, locked string) {
 	t.Helper()
 	require.NoError(t, os.Chmod(locked, 0o711))
 	m := filepath.Join(locked, "m")
+	// Moving a directory can require write permission on the directory itself
+	// on Darwin. Restore search-only permissions before exercising the walk.
+	require.NoError(t, os.Chmod(m, 0o711))
 	require.NoError(t, os.Rename(m, m+".orig"))
+	require.NoError(t, os.Chmod(m+".orig", 0o111))
 	require.NoError(t, os.Symlink("other", m))
 	require.NoError(t, os.Chmod(locked, 0o111))
+
+	for _, path := range []string{locked, m + ".orig", filepath.Join(locked, "other")} {
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		require.Equal(t, os.FileMode(0o111), info.Mode().Perm())
+		root, err := os.OpenRoot(path)
+		if root != nil {
+			require.NoError(t, root.Close())
+		}
+		require.ErrorIs(t, err, os.ErrPermission, "test needs search-only directories")
+	}
+	target, err := os.Readlink(m)
+	require.NoError(t, err)
+	require.Equal(t, "other", target)
 }
 
 // requireEmpty checks that nothing was written into either c.
